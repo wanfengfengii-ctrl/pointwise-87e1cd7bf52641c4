@@ -1,0 +1,31 @@
+{
+  "seed": {
+    "id": "hebu-interview-v1",
+    "show": {"show": "hebu", "speakers": ["jia", "yi"]},
+    "routing": {
+      "show": "hebu",
+      "channels": [
+        {"name": "bed", "speaker": null, "enabled": true, "gain": 1},
+        {"name": "mic-a", "speaker": "jia", "enabled": true, "gain": 1},
+        {"name": "mic-b", "speaker": "jia", "enabled": true, "gain": 1}
+      ]
+    },
+    "seat": {"show": "hebu", "seat": "headset", "speaker": "jia"}
+  },
+  "workday": {
+    "incomplete": {"show": "hebu", "tick": 12, "samples": {"bed": 70, "mic-a": 30}},
+    "first": {"show": "hebu", "tick": 12, "samples": {"bed": 70, "mic-a": 30, "mic-b": 30}},
+    "first_receipt": {"show": "hebu", "tick": 12, "seat": "headset", "request": "jia-1"},
+    "next_routing": {
+      "show": "hebu",
+      "channels": [
+        {"name": "bed", "speaker": null, "enabled": true, "gain": 2},
+        {"name": "mic-a", "speaker": "jia", "enabled": true, "gain": 1},
+        {"name": "mic-b", "speaker": "jia", "enabled": true, "gain": 1}
+      ]
+    },
+    "handoff": {"show": "hebu", "seat": "headset", "speaker": "yi"},
+    "second_receipt": {"show": "hebu", "tick": 12, "seat": "headset", "request": "yi-1"},
+    "next_tick": {"show": "hebu", "tick": 4, "samples": {"bed": -40, "mic-a": 0, "mic-b": 0}}
+  }
+}

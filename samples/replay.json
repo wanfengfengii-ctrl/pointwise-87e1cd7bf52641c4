@@ -1,0 +1,34 @@
+{
+  "show": {"show": "studio", "speakers": ["jia", "yi"]},
+  "source_routing": {
+    "show": "studio",
+    "channels": [
+      {"name": "bed", "speaker": null, "enabled": true, "gain": 1},
+      {"name": "a1", "speaker": "jia", "enabled": true, "gain": 1},
+      {"name": "a2", "speaker": "jia", "enabled": true, "gain": 1},
+      {"name": "b", "speaker": "yi", "enabled": true, "gain": 1}
+    ]
+  },
+  "live_channels": [{"name": "b", "speaker": "yi", "enabled": true, "gain": 1}],
+  "cases": {
+    "positive": {
+      "source": {"show": "studio", "tick": 12, "samples": {"bed": 60, "a1": 60, "a2": 0, "b": 30}},
+      "equal_public_source": {"show": "studio", "tick": 50, "samples": {"bed": 60, "a1": 0, "a2": 0, "b": 90}},
+      "air": {"show": "studio", "tick": 4, "samples": {"b": -20}},
+      "source_public": 100,
+      "air_public": 80
+    },
+    "negative": {
+      "source": {"show": "studio", "tick": 22, "samples": {"bed": 30, "a1": -140, "a2": 20, "b": -30}},
+      "air": {"show": "studio", "tick": 6, "samples": {"b": 15}},
+      "source_public": -100,
+      "air_public": -85
+    },
+    "cancellation": {
+      "source": {"show": "studio", "tick": 32, "samples": {"bed": 0, "a1": 160, "a2": 0, "b": -140}},
+      "air": {"show": "studio", "tick": 8, "samples": {"b": 10}},
+      "source_public": 20,
+      "air_public": 30
+    }
+  }
+}
