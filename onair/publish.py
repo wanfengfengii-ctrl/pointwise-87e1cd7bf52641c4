@@ -20,11 +20,15 @@ def create_air_tables(db: Connection) -> None:
             revision INTEGER NOT NULL,
             public INTEGER NOT NULL CHECK (public BETWEEN -100 AND 100),
             facts TEXT NOT NULL,
+            replay TEXT,
             PRIMARY KEY (show, tick),
             UNIQUE (show, position),
             FOREIGN KEY (show, revision) REFERENCES routing_revisions(show, revision)
         )
     ''')
+    existing = {row['name'] for row in db.execute('PRAGMA table_info(air_ticks)')}
+    if 'replay' not in existing:
+        db.execute('ALTER TABLE air_ticks ADD COLUMN replay TEXT')
 
 
 def publish_tick(db: Connection, payload: dict) -> dict:
@@ -40,9 +44,15 @@ def publish_tick(db: Connection, payload: dict) -> dict:
     input_tick = validate_tick_input(payload['samples'], scene)
     facts = mix_tick(scene, input_tick)
     position = (latest_published_position(db, show) or 0) + 1
-    published = PublishedTick(show, tick, position, scene.revision, clamp_sample(facts.total))
+    replay = scene.replay
+    published = PublishedTick(
+        show, tick, position, scene.revision, clamp_sample(facts.total), replay
+    )
     db.execute('''
-        INSERT INTO air_ticks (show, tick, position, revision, public, facts)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ''', (show, str(tick), position, scene.revision, published.public, encode_mix_facts(facts)))
+        INSERT INTO air_ticks (show, tick, position, revision, public, facts, replay)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''', (
+        show, str(tick), position, scene.revision, published.public,
+        encode_mix_facts(facts), None if replay is None else replay.encode(),
+    ))
     return published.payload()

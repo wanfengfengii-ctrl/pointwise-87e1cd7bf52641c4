@@ -17,10 +17,15 @@ from show.requests import open_show_request
 
 
 SAMPLE_PATH = Path(__file__).resolve().parent / 'samples' / 'rehearsal.json'
+REPLAY_SAMPLE_PATH = Path(__file__).resolve().parent / 'samples' / 'replay.json'
 
 
 def load_sample() -> dict:
     return json.loads(SAMPLE_PATH.read_text(encoding='utf-8'))
+
+
+def load_replay_sample() -> dict:
+    return json.loads(REPLAY_SAMPLE_PATH.read_text(encoding='utf-8'))
 
 
 def seed_database(database: Path, sample: dict | None = None) -> bool:
@@ -148,6 +153,92 @@ def report_workday(sample: dict, observed: dict) -> None:
     }, ensure_ascii=False, sort_keys=True))
 
 
+def play_replay_demo(database: Path, sample: dict) -> dict:
+    show = sample['show']['show']
+    live_channels = sample['live_channels']
+    observed = {'cases': {}}
+    with running_service(database) as client:
+        client.post('/shows', sample['show'], 201)
+        client.post('/seats/bind', {'show': show, 'seat': 'jia-seat', 'speaker': 'jia'})
+        client.post('/seats/bind', {'show': show, 'seat': 'yi-seat', 'speaker': 'yi'})
+        for case_id in ('positive', 'negative', 'cancellation'):
+            case = sample['cases'][case_id]
+            client.post('/routing', sample['source_routing'])
+            source = client.post('/air', case['source'], 201)
+            if case_id == 'positive':
+                client.post('/air', case['equal_public_source'], 201)
+            client.post('/routing', {
+                'show': show,
+                'channels': live_channels,
+                'replay': {'source_tick': case['source']['tick']},
+            })
+            aired = client.post('/air', case['air'], 201)
+            jia = client.post('/monitor/listen', {
+                'show': show, 'tick': case['air']['tick'], 'seat': 'jia-seat',
+                'request': f'{case_id}-jia',
+            })
+            yi = client.post('/monitor/listen', {
+                'show': show, 'tick': case['air']['tick'], 'seat': 'yi-seat',
+                'request': f'{case_id}-yi',
+            })
+            observed['cases'][case_id] = {
+                'source_public': source['public'],
+                'air_public': aired['public'],
+                'replay': aired['replay'],
+                'monitors': [[jia['speaker'], jia['sample']], [yi['speaker'], yi['sample']]],
+            }
+        positive = sample['cases']['positive']
+        observed['missing_source'] = client.post('/routing', {
+            'show': show, 'channels': live_channels, 'replay': {'source_tick': 999},
+        }, 404)
+        observed['replay_source'] = client.post('/routing', {
+            'show': show, 'channels': live_channels,
+            'replay': {'source_tick': positive['air']['tick']},
+        }, 409)
+        observed['review'] = client.post('/shows/close', {'show': show})
+    return observed
+
+
+def report_replay_demo(sample: dict, observed: dict) -> None:
+    expected = {}
+    for case_id, case in sample['cases'].items():
+        retained = observed['cases'][case_id]['replay']['retained']
+        retained_sum = (int(retained['background'], 16)
+                        + sum(int(value, 16) for value in retained['speakers'].values()))
+        expected[case_id] = {
+            'source_public': case['source_public'],
+            'air_public': case['air_public'],
+            'retained_sum': case['source_public'],
+        }
+        actual = {
+            'source_public': observed['cases'][case_id]['source_public'],
+            'air_public': observed['cases'][case_id]['air_public'],
+            'retained_sum': retained_sum,
+        }
+        if actual != expected[case_id]:
+            raise AssertionError({'case_id': case_id, 'expected': expected[case_id], 'actual': actual})
+        replay = observed['cases'][case_id]['replay']
+        if replay['policy'] != 'hebu-proportional-retain-v1':
+            raise AssertionError({'unexpected_policy': replay['policy']})
+    if observed['missing_source']['error'] != 'tick_not_published':
+        raise AssertionError(observed['missing_source'])
+    if observed['replay_source']['error'] != 'source_tick_is_replay':
+        raise AssertionError(observed['replay_source'])
+    replay_entries = [entry for entry in observed['review']['program'] if 'replay' in entry]
+    if len(replay_entries) != 3:
+        raise AssertionError({'replay_entries': len(replay_entries)})
+    print('POINTWISE_SCENARIO ' + json.dumps({
+        'case_id': 'v8.replay_demo',
+        'input': sample,
+        'actual': observed['cases'],
+        'errors': [observed['missing_source']['error'], observed['replay_source']['error']],
+        'code_paths': ['routing/scenes.py', 'routing/replay.py', 'routing/retention.py',
+                       'onair/publish.py', 'onair/mix.py', 'monitor/delivery.py', 'review/timeline.py'],
+        'oracle': 'Only same-sign groups are reduced toward zero under hebu-proportional-retain-v1; '
+                  'public and both monitor mixes share one retained contribution basis.',
+    }, ensure_ascii=False, sort_keys=True))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description='Seed or demonstrate the radio rehearsal service')
     subcommands = parser.add_subparsers(dest='command', required=True)
@@ -166,6 +257,10 @@ def main() -> None:
     with TemporaryDirectory(prefix='hebu-radio-demo-') as directory:
         observed = play_workday(Path(directory) / 'rehearsal.sqlite3', sample)
         report_workday(sample, observed)
+    replay_sample = load_replay_sample()
+    with TemporaryDirectory(prefix='hebu-radio-replay-') as directory:
+        replay_observed = play_replay_demo(Path(directory) / 'replay.sqlite3', replay_sample)
+        report_replay_demo(replay_sample, replay_observed)
 
 
 if __name__ == '__main__':
